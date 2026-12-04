@@ -1,0 +1,220 @@
+/* =====================================================================
+   RepairHub register wizard  (loaded only by register.html)
+   Uses the tokens from style.css (--rh-*) so it matches the rest of the site.
+   Goal: the whole form fits one screen, so the page never scrolls.
+   ===================================================================== */
+
+/* ---------- Page frame: give the card the height that is left ---------- */
+.wiz-main {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 16px;
+}
+/* This page is a single screen: drop the slim top bar and tighten the footer. */
+body:has(.wiz-main) .topbar { display: none; }
+body:has(.wiz-main) .site-footer { padding: 8px 16px 12px; }
+
+.wiz { width: 100%; max-width: 900px; }
+.wiz-card { padding: 20px 30px 18px; }
+
+/* ---------- Heading ---------- */
+.wiz-head { text-align: center; margin-bottom: 14px; }
+.wiz-head h1 { font-size: 1.55rem; margin: 0 0 2px; }
+.wiz-head p { margin: 0; color: var(--rh-muted); font-size: .9rem; }
+
+/* ---------- Progress steps ---------- */
+.wiz-steps {
+    --p: 0;
+    list-style: none;
+    margin: 0 0 14px;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    position: relative;
+}
+.wiz-steps::before,
+.wiz-steps::after {
+    content: "";
+    position: absolute;
+    top: 15px;
+    left: calc(100% / 12);
+    height: 2px;
+    border-radius: 2px;
+}
+.wiz-steps::before { right: calc(100% / 12); background: rgba(255, 255, 255, .14); }
+.wiz-steps::after {
+    width: calc((100% - 100% / 6) * var(--p));
+    background: linear-gradient(90deg, var(--rh-accent), var(--rh-accent-3));
+    transition: width .45s var(--rh-ease);
+}
+
+.wiz-stepbtn {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: default;
+}
+.wiz-dot {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: .8rem;
+    font-weight: 700;
+    color: var(--rh-muted);
+    background: #0d1420;
+    border: 1.5px solid rgba(255, 255, 255, .22);
+    transition: background-color .3s ease, border-color .3s ease, color .3s ease, box-shadow .3s ease;
+}
+.wiz-dot svg { position: absolute; width: 16px; height: 16px; opacity: 0; transform: scale(.4); transition: opacity .25s ease, transform .35s var(--rh-ease); }
+.wiz-dot b { font-weight: 700; transition: opacity .2s ease; }
+.wiz-label { font-size: .76rem; line-height: 1.2; color: var(--rh-muted); text-align: center; transition: color .25s ease; }
+
+.wiz-steps li.is-current .wiz-dot {
+    color: #fff;
+    background: linear-gradient(135deg, var(--rh-accent), var(--rh-accent-3));
+    border-color: transparent;
+    box-shadow: 0 0 0 4px rgba(56, 189, 248, .18), 0 0 22px -4px rgba(56, 189, 248, .7);
+}
+.wiz-steps li.is-current .wiz-label { color: #fff; font-weight: 600; }
+
+.wiz-steps li.is-done .wiz-dot { color: #06281d; background: var(--rh-ok); border-color: var(--rh-ok); }
+.wiz-steps li.is-done .wiz-dot svg { opacity: 1; transform: scale(1); }
+.wiz-steps li.is-done .wiz-dot b { opacity: 0; }
+.wiz-steps li.is-done .wiz-label { color: var(--rh-ink-soft); }
+.wiz-steps li.is-done .wiz-stepbtn { cursor: pointer; }
+.wiz-steps li.is-done .wiz-stepbtn:hover .wiz-dot { box-shadow: 0 0 0 4px rgba(52, 211, 153, .2); }
+
+/* a step the server sent errors back for */
+.wiz-steps li.has-error .wiz-dot { color: #fff; background: var(--rh-bad); border-color: var(--rh-bad); box-shadow: 0 0 0 4px rgba(251, 113, 133, .18); }
+.wiz-steps li.has-error .wiz-dot svg { opacity: 0; }
+.wiz-steps li.has-error .wiz-dot b { opacity: 1; }
+.wiz-steps li.has-error .wiz-label { color: #fecdd3; }
+.wiz-steps li.has-error .wiz-stepbtn { cursor: pointer; }
+
+.wiz-stepbtn:focus-visible { outline: 3px solid var(--rh-accent-2); outline-offset: 4px; border-radius: 10px; }
+
+/* ---------- Panels ---------- */
+.wiz-panels { min-height: 196px; }
+.wiz-panel { border: 0; margin: 0; padding: 0; min-width: 0; }
+/* With script on, show one panel at a time. Without it, the form is simply one long page. */
+.wiz-js .wiz-panel[hidden] { display: none; }
+.wiz-js .wiz-panel.is-entering { animation: wiz-in .24s var(--rh-ease) both; }
+@keyframes wiz-in { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+
+/* 12-column grid; g-N spans N columns */
+.wiz-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 10px 14px;
+    align-items: start;
+}
+.wiz-grid > .g-2  { grid-column: span 2; }
+.wiz-grid > .g-3  { grid-column: span 3; }
+.wiz-grid > .g-4  { grid-column: span 4; }
+.wiz-grid > .g-6  { grid-column: span 6; }
+.wiz-grid > .g-12 { grid-column: span 12; }
+
+.wiz .form-label { font-size: .84rem; margin-bottom: 4px; }
+.wiz .form-control,
+.wiz .form-select { min-height: 42px; padding-top: .4rem; padding-bottom: .4rem; font-size: .95rem; }
+.wiz .form-control[readonly] { opacity: .75; cursor: default; }
+.wiz .req { color: var(--rh-bad); margin-left: 1px; }
+.wiz .opt { color: var(--rh-muted); font-weight: 500; font-size: .74rem; margin-left: 4px; }
+.wiz .wiz-hint { display: block; margin: 0; color: var(--rh-muted); font-size: .8rem; line-height: 1.35; }
+
+/* a field that failed the step check */
+.wiz .has-err {
+    border-color: var(--rh-bad) !important;
+    box-shadow: 0 0 0 3px rgba(251, 113, 133, .16) !important;
+}
+
+/* ---------- Password strength ---------- */
+.wiz-strength { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.wiz-meter { width: 150px; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, .12); overflow: hidden; flex: none; }
+.wiz-meter i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--rh-bad); transition: width .4s var(--rh-ease), background-color .3s ease; }
+.wiz-meter[data-level="1"] i { width: 33.3%; background: var(--rh-bad); }
+.wiz-meter[data-level="2"] i { width: 66.6%; background: var(--rh-warn); }
+.wiz-meter[data-level="3"] i { width: 100%;  background: var(--rh-ok); }
+.wiz-strength-text { font-size: .82rem; font-weight: 600; color: var(--rh-muted); }
+.wiz-strength[data-level="1"] .wiz-strength-text { color: var(--rh-bad); }
+.wiz-strength[data-level="2"] .wiz-strength-text { color: var(--rh-warn); }
+.wiz-strength[data-level="3"] .wiz-strength-text { color: var(--rh-ok); }
+.wiz-strength .wiz-hint { flex: 1 1 260px; }
+
+/* ---------- Finish step ---------- */
+.wiz-captcha { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 12px 14px; margin-bottom: 12px; }
+.wiz-captcha img { height: 65px; width: 190px; border: 1px solid var(--rh-line); background: #fff; flex: none; }
+.wiz-captcha .btn { align-self: center; }
+.wiz-captcha-input { flex: 1 1 200px; max-width: 280px; }
+.wiz-captcha-input .form-control { letter-spacing: .25em; font-family: var(--rh-font-mono); text-transform: uppercase; }
+.wiz-privacy { padding: 12px 14px; font-size: .84rem; line-height: 1.45; color: var(--rh-ink-soft); }
+.wiz-privacy strong { color: #fff; }
+.wiz-consent { margin: 12px 0 0; display: flex; gap: 10px; align-items: flex-start; padding-left: 0; }
+.wiz-consent .form-check-input { margin: 3px 0 0; float: none; flex: none; }
+.wiz-consent .form-check-label { font-size: .9rem; }
+
+/* ---------- Message line (always reserves its height so nothing jumps) ---------- */
+.wiz-msg {
+    min-height: 1.4em;
+    margin: 8px 0 8px;
+    font-size: .86rem;
+    line-height: 1.4;
+    color: #fecdd3;
+}
+.wiz-msg div + div { margin-top: 2px; }
+.wiz-msg:empty { visibility: hidden; }
+/* Server errors: plain list if script is off; the script reads them and shows them on the right step. */
+.wiz-server-errors {
+    margin: 0 0 14px;
+    padding: 12px 16px 12px 32px;
+    border: 1px solid rgba(251, 113, 133, .45);
+    border-radius: var(--rh-radius-sm);
+    background: rgba(251, 113, 133, .1);
+}
+.wiz-js .wiz-server-errors { display: none; }
+
+/* ---------- Back / Next ---------- */
+.wiz-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rh-line);
+}
+.wiz-nav-left, .wiz-nav-right { display: flex; align-items: center; gap: 14px; }
+.wiz-login { font-size: .88rem; color: var(--rh-muted); }
+.wiz-count { font-size: .82rem; color: var(--rh-muted); }
+.wiz-nav .btn { min-width: 112px; min-height: 44px; padding-top: .5rem; padding-bottom: .5rem; }
+.wiz-nav [hidden] { display: none !important; }
+
+/* ---------- Smaller screens ---------- */
+@media (max-width: 767.98px) {
+    .wiz-card { padding: 16px 16px 14px; }
+    .wiz-grid > [class*="g-"] { grid-column: span 12; }
+    .wiz-grid > .g-2 { grid-column: span 4; }
+    .wiz-label { display: none; }
+    .wiz-steps li.is-current .wiz-label { display: block; position: absolute; top: 40px; width: max-content; white-space: nowrap; left: 50%; transform: translateX(-50%); }
+    .wiz-steps { margin-bottom: 30px; }
+    .wiz-panels { min-height: 0; }
+    .wiz-count { display: none; }
+    .wiz-captcha-input { max-width: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wiz-js .wiz-panel.is-entering { animation: none; }
+    .wiz-steps::after, .wiz-meter i { transition: none; }
+}

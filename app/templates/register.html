@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+
+{% block title %}Register | RepairHub{% endblock %}
+{% block stage %}signup{% endblock %}
+{# The wizard draws its own progress bar, so the page-level flow rail stays off here. #}
+{% block flow %}{% endblock %}
+{% block step %}{% endblock %}
+{% block main_class %}wiz-main{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/register.css') }}">
+{% endblock %}
+
+{% block content %}
+{% set steps = ["About you", "Address", "Account", "Security questions", "Contact", "Finish"] %}
+<section class="wiz" aria-labelledby="wizTitle">
+    <div class="card shadow-sm wiz-card">
+
+        <header class="wiz-head">
+            <h1 id="wizTitle">Create your account</h1>
+            <p>Six short steps. Your ID Number and account are confirmed after you verify your email.</p>
+        </header>
+
+        <ol class="wiz-steps" id="wizSteps" aria-label="Registration steps">
+            {% for label in steps %}
+            <li>
+                <button type="button" class="wiz-stepbtn" data-go="{{ loop.index }}">
+                    <span class="wiz-dot">
+                        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 10.5l3.6 3.6L15.5 6.5"/></svg>
+                        <b>{{ loop.index }}</b>
+                    </span>
+                    <span class="wiz-label">{{ label }}</span>
+                </button>
+            </li>
+            {% endfor %}
+        </ol>
+
+        <form id="registerForm" method="POST" action="{{ url_for('main.register') }}" novalidate
+              data-captcha-url="{{ captcha_url }}"
+              data-pass-min="{{ cfg.pass_min }}" data-pass-max="{{ cfg.pass_max }}" data-pass-kinds="{{ cfg.pass_kinds }}"
+              data-user-min="{{ cfg.user_min }}" data-user-max="{{ cfg.user_max }}"
+              data-name-max="{{ cfg.name_max }}" data-min-age="{{ cfg.min_age }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+            <!-- Honeypot field: keep hidden from normal visitors. -->
+            <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden;">
+                <label for="website">Leave this field empty</label>
+                <input type="text" name="website" id="website" tabindex="-1" autocomplete="off">
+            </div>
+
+            {# Server-side errors. The script moves them onto the step that owns each field. #}
+            {% if errors %}
+            <ul id="wizServerErrors" class="wiz-server-errors" role="alert">
+                {% for field, message in errors.items() %}
+                <li data-field="{{ field }}"><strong>{{ field }}:</strong> <span>{{ message }}</span></li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+
+            <div class="wiz-panels">
+
+                <!-- 1. About you -->
+                <fieldset class="wiz-panel" data-step="1">
+                    <legend class="visually-hidden">About you</legend>
+                    <div class="wiz-grid">
+                        <div class="g-4">
+                            <label class="form-label" for="id_number">ID Number <span class="req" aria-hidden="true">*</span></label>
+                            <input class="form-control" id="id_number" name="id_number" maxlength="9" inputmode="numeric"
+                                   placeholder="e.g. 2024-1234" autocomplete="off"
+                                   value="{{ form_data.get('id_number', '') }}" required>
+                        </div>
+                        <div class="g-4">
+                            <label class="form-label" for="first_name">First name <span class="req" aria-hidden="true">*</span></label>
+                            <input class="form-control" id="first_name" placeholder="Enter your first name" name="first_name" maxlength="{{ cfg.name_max }}"
+                                   autocomplete="given-name" value="{{ form_data.get('first_name', '') }}" required>
+                        </div>
+                        <div class="g-4">
+                            <label class="form-label" for="middle_name">Middle name <span class="opt">optional</span></label>
+                            <input class="form-control" id="middle_name" placeholder="Enter your middle name" name="middle_name" maxlength="{{ cfg.name_max }}"
+                                   autocomplete="additional-name" value="{{ form_data.get('middle_name', '') }}">
+                        </div>
+                        <div class="g-3">
+                            <label class="form-label" for="family_name">Family name <span class="req" aria-hidden="true">*</span></label>
+                            <input class="form-control" id="family_name" placeholder="Enter your family name" name="family_name" maxlength="{{ cfg.name_max }}"
+                                   autocomplete="family-name" value="{{ form_data.get('family_name', '') }}" required>
+                        </div>
+                        <div class="g-3">
+                            <label class="form-label" for="name_extension">Name extension <span class="opt">optional</span></label>
+                            <select class="form-select" name="name_extension" id="name_extension">
+                                <option value="" {% if not form_data.get('name_extension') %}selected{% endif %}>None</option>
+                                <option value="Jr." {% if form_data.get('name_extension') == 'Jr.' %}selected{% endif %}>Jr.</option>
+                                <option value="Sr." {% if form_data.get('name_extension') == 'Sr.' %}selected{% endif %}>Sr.</option>
+                                <option value="Other" {% if form_data.get('name_extension') == 'Other' %}selected{% endif %}>Other</option>
+                            </select>
+                            <input class="form-control mt-2" type="text" name="extension_other" id="extension_other"
+                                   placeholder="e.g. III" aria-label="Other name extension"
+                                   value="{{ form_data.get('extension_other', '') }}"
+                                   {% if form_data.get('name_extension') != 'Other' %}hidden{% endif %}>
+                        </div>
+                        <div class="g-4">
+                            <label class="form-label" for="birthdate">Birthdate <span class="req" aria-hidden="true">*</span></label>
+                            <input class="form-control" type="date" name="birthdate" id="birthdate"
+                                   autocomplete="bday" value="{{ form_data.get('birthdate', '') }}" required>
+                        </div>
+                        <div class="g-2">
+                            <label class="form-label" for="age">Age <span class="opt">automatic</span></label>
+                            <input class="form-control" id="age" value="" placeholder="–" readonly tabindex="-1"
+                                   aria-describedby="ageHelp">
+                            <span id="ageHelp" class="visually-hidden">Worked out from your birthdate.</span>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <!-- 2. Address -->
+                <fieldset class="wiz-panel" data-step="2">
+                    <legend class="visually-hidden">Address</legend>
+                    <div class="wiz-grid">
+                        <div class="g-4">
+                            <label class="form-label" for="street">Purok / Street <span class="req" aria-hidden="true">*</span></label>
+                            <input class="form-control" name="street" id="street" placeholder="e.g. Purok 5, Rizal Street" maxlength="50" autocomplete="address-line1"
+                                   value="{{ form_data.get('street', '') }}" required>
+                        </div>
+                        <div class="g-4">
+                            <label class="form-label" for="barangay">Barangay <span class="req" aria-hidden="true">*</span></label>
+                            <input class="form-control" name="barangay" id="barangay" placeholder="Enter your barangay" maxlength="50"
+                                   value="{{ form_data.get('barangay', '') }}" required>
+                        </div>
+                        <div class="g-4">
+                            <label class="form-label" for="city">Municipality / City <span class="req" aria-hidden="true">*</span></label>
+                            <input class="form-control" name="city" id="city" placeholder="Enter your municipality or city" maxlength="50" autocomplete="address-level2"
+                                   value="{{ form_data.get('city', '') }}" required>
+                        </div>
+                        <div class="g-4">
+                            <label class="form-label" for="province">Province <span class="req" aria-hidden="true">*</span></label>
+                            <input class="form-control" name="province" id="province" placeholder="Enter your province" maxlength="50" autocomplete="address-level1"
+                                   value="{{ form_data.get('province', '') }}" required>
+                        </div>
+                        <div class="g-4">
+                            <label class="form-label" for="country">Country <span class="req" aria-hidden="true">*</span></label>
+                            <input class="form-control" name="country" id="country" placeholder="Enter your country" maxlength="50" autocomplete="country-name"
+                                   value="{{ form_data.get('country', 'Philippines') }}" required>
+                        </div>
+                        <div class="g-4">
+                            <label class="form-label" for="zip_code">ZIP code <span class="req" aria-hidden="true">*</span></label>
+                            <input class="form-control" name="zip_code" id="zip_code" placeholder="e.g. 9500" maxlength="4" inputmode="numeric"
+                                   autocomplete="postal-code" value="{{ form_data.get('zip_code', '') }}" required>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <!-- 3. Account -->
+                <fieldset class="wiz-panel" data-step="3">
+                    <legend class="visually-hidden">Account</legend>
+                    <div class="wiz-grid">
+                        <div class="g-6">
+                            <label class="form-label" for="email">Email address <span class="req" aria-hidden="true">*</span></label>
+                            <input class="form-control" type="email" name="email" id="email" placeholder="e.g. name@example.com" maxlength="100" autocomplete="email"
+                                   value="{{ form_data.get('email', '') }}" required>
+                        </div>
+                        <div class="g-6">
+                            <label class="form-label" for="username">Username <span class="req" aria-hidden="true">*</span></label>
+                            <input class="form-control" name="username" id="username" placeholder="e.g. juandelacruz"
+                                   minlength="{{ cfg.user_min }}" maxlength="{{ cfg.user_max }}" autocomplete="username"
+                                   value="{{ form_data.get('username', '') }}" required>
+                        </div>
+                        <div class="g-6">
+                            <label class="form-label" for="register_password">Password <span class="req" aria-hidden="true">*</span></label>
+                            <div class="password-wrapper">
+                                <input class="form-control" type="password" name="password" id="register_password" placeholder="Create a strong password"
+                                       minlength="{{ cfg.pass_min }}" maxlength="{{ cfg.pass_max }}"
+                                       autocomplete="new-password" aria-describedby="passHint" required>
+                                <button type="button" data-toggle-password="register_password" aria-label="Show password">Show</button>
+                            </div>
+                        </div>
+                        <div class="g-6">
+                            <label class="form-label" for="confirm_password">Confirm password <span class="req" aria-hidden="true">*</span></label>
+                            <div class="password-wrapper">
+                                <input class="form-control" type="password" name="confirm_password" id="confirm_password" placeholder="Re-enter your password"
+                                       minlength="{{ cfg.pass_min }}" maxlength="{{ cfg.pass_max }}"
+                                       autocomplete="new-password" required>
+                                <button type="button" data-toggle-password="confirm_password" aria-label="Show confirmation password">Show</button>
+                            </div>
+                        </div>
+                        <div class="g-12 wiz-strength" aria-live="polite">
+                            <div class="wiz-meter" id="passMeter" data-level="0" aria-hidden="true"><i></i></div>
+                            <span class="wiz-strength-text" id="passStrength">Strength: not entered</span>
+                            <small id="passHint" class="wiz-hint">
+                                {{ cfg.pass_min }}–{{ cfg.pass_max }} characters, with at least {{ cfg.pass_kinds }} of: uppercase, lowercase, numbers, symbols.
+                            </small>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <!-- 4. Security questions -->
+                <fieldset class="wiz-panel" data-step="4">
+                    <legend class="visually-hidden">Security questions</legend>
+                    <div class="wiz-grid">
+                        {% for slot in range(1, 4) %}
+                        <div class="g-6">
+                            <label class="form-label" for="question_{{ slot }}">Security question {{ slot }} <span class="req" aria-hidden="true">*</span></label>
+                            <select class="form-select" name="question_{{ slot }}" id="question_{{ slot }}" required>
+                                <option value="">Choose a security question</option>
+                                {% for qid, question in security_questions.items() %}
+                                <option value="{{ qid }}" {% if form_data.get('question_' ~ slot|string) == qid|string %}selected{% endif %}>{{ question }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="g-6">
+                            <label class="form-label" for="answer_{{ slot }}">Answer to question {{ slot }} <span class="req" aria-hidden="true">*</span></label>
+                            <input class="form-control" type="text" name="answer_{{ slot }}" id="answer_{{ slot }}"
+                                   placeholder="Enter your answer to question {{ slot }}" minlength="2" maxlength="50" autocomplete="off" required>
+                        </div>
+                        {% endfor %}
+                        <p class="g-12 wiz-hint">Pick three different questions. Answers are 2–50 letters and single spaces. You will need them if you forget your password.</p>
+                    </div>
+                </fieldset>
+
+                <!-- 5. Contact -->
+                <fieldset class="wiz-panel" data-step="5">
+                    <legend class="visually-hidden">Contact</legend>
+                    <div class="wiz-grid">
+                        <div class="g-6">
+                            <label class="form-label" for="contact_number">Contact number <span class="req" aria-hidden="true">*</span></label>
+                            <input class="form-control" type="tel" name="contact_number" id="contact_number"
+                                   maxlength="11" inputmode="numeric" placeholder="e.g. 09123456789" autocomplete="tel"
+                                   value="{{ form_data.get('contact_number', '') }}" required>
+                        </div>
+                        <div class="g-6">
+                            <label class="form-label" for="preferred_contact_method">Preferred contact method <span class="req" aria-hidden="true">*</span></label>
+                            <select class="form-select" name="preferred_contact_method" id="preferred_contact_method" required>
+                                <option value="">Choose one</option>
+                                <option value="Email" {% if form_data.get('preferred_contact_method') == 'Email' %}selected{% endif %}>Email</option>
+                                <option value="Contact Number" {% if form_data.get('preferred_contact_method') == 'Contact Number' %}selected{% endif %}>Contact Number</option>
+                            </select>
+                        </div>
+                        <p class="g-12 wiz-hint">This is how the shop reaches you about repairs. You enter your device details later, when you book an appointment.</p>
+                    </div>
+                </fieldset>
+
+                <!-- 6. Finish -->
+                <fieldset class="wiz-panel" data-step="6">
+                    <legend class="visually-hidden">Finish</legend>
+                    <div class="wiz-captcha">
+                        <img data-src="{{ captcha_url }}" id="captcha-image" alt="CAPTCHA image" width="190" height="65">
+                        <noscript><img src="{{ captcha_url }}" alt="CAPTCHA image" width="190" height="65"></noscript>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="refresh-captcha">Refresh</button>
+                        <div class="wiz-captcha-input">
+                            <label class="form-label" for="captcha">Type the 6 characters <span class="req" aria-hidden="true">*</span></label>
+                            <input class="form-control" type="text" name="captcha" id="captcha" placeholder="Enter the 6 characters" data-label="CAPTCHA"
+                                   minlength="6" maxlength="6" autocomplete="off" autocapitalize="characters" required>
+                        </div>
+                    </div>
+
+                    <div class="captcha-box wiz-privacy">
+                        <p class="mb-0"><strong>Privacy notice.</strong> RepairHub collects your personal and contact details, plus the device details you give when booking a repair, to manage your account and repair requests. They are used for account management, repair tracking, communication and system security, protected with appropriate security measures, and open only to authorized personnel.</p>
+                    </div>
+                    <div class="form-check wiz-consent">
+                        <input class="form-check-input" type="checkbox" name="privacy_consent" value="yes" id="privacy_consent"
+                               {% if form_data.get('privacy_consent') == 'yes' %}checked{% endif %} required>
+                        <label class="form-check-label" for="privacy_consent">I have read and understood the Privacy Notice, and I agree to it. <span class="req" aria-hidden="true">*</span></label>
+                    </div>
+                </fieldset>
+
+            </div>
+
+            <p class="wiz-msg" id="wizMsg" role="alert" aria-live="assertive"></p>
+
+            <div class="wiz-nav">
+                <div class="wiz-nav-left">
+                    <button type="button" class="btn btn-outline-secondary" id="wizBack" hidden>Back</button>
+                    <span class="wiz-login" id="wizLogin">Already registered? <a href="{{ url_for('main.login') }}">Log in</a></span>
+                </div>
+                <div class="wiz-nav-right">
+                    <span class="wiz-count" id="wizCount" aria-live="polite">Step 1 of 6</span>
+                    <button type="button" class="btn btn-primary" id="wizNext">Next</button>
+                    <button type="submit" class="btn btn-primary" id="wizSubmit" hidden>Create account</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/register.js') }}"></script>
+{% endblock %}
