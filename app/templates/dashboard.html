@@ -1,0 +1,372 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard | RepairHub{% endblock %}
+{% block stage %}dashboard{% endblock %}
+
+{% block content %}
+{% set f = appt_form or {} %}
+<div class="container py-5" style="max-width:1000px;">
+    <h1 class="mb-1">Hello, {{ username }}.</h1>
+    <p class="text-muted mb-4">You are signed in to RepairHub.</p>
+
+    {% if remember_failed %}
+    <div class="alert alert-warning" role="alert">
+        <strong>This device could not be remembered.</strong> You are signed in, but you will get an email code
+        next time. Please tell the administrator (the server log has the details).
+    </div>
+    {% endif %}
+
+    <div class="dash-grid mb-4">
+        <div class="stat">
+            <div class="k">Username</div>
+            <div class="v">{{ username }}</div>
+        </div>
+        <div class="stat">
+            <div class="k">Account role</div>
+            <div class="v">{{ role|capitalize }}</div>
+        </div>
+        <div class="stat">
+            <div class="k">This device</div>
+            {% if remember_until %}
+                <div class="v ok">Remembered</div>
+                <div class="text-muted small mt-1">No email code needed until {{ remember_until }}.</div>
+                <form method="POST" action="{{ url_for('main.forget_device') }}" class="mt-2">
+                    <input type="hidden" name="csrf_token" value="{{ logout_csrf }}">
+                    <button type="submit" class="linklike small">Forget this device</button>
+                </form>
+            {% else %}
+                <div class="v">Not remembered</div>
+                <div class="text-muted small mt-1">
+                    {% if cfg.remember_days > 0 %}
+                    An email code is required each time you sign in. Tick &ldquo;Remember me&rdquo; at login to skip it for {{ cfg.remember_days }} days.
+                    {% else %}An email code is required each time you sign in.{% endif %}
+                </div>
+            {% endif %}
+        </div>
+        <div class="stat">
+            <div class="idle-ring" data-idle-ring data-warn-ms="{{ cfg.idle_warn_ms }}" style="--idle-seconds: {{ cfg.idle_seconds }}s" aria-hidden="true">
+                <svg viewBox="0 0 44 44"><circle class="track" cx="22" cy="22" r="19"/><circle class="arc" cx="22" cy="22" r="19" pathLength="100"/></svg>
+            </div>
+            <div class="k">Idle timeout</div>
+            <div class="v">{{ cfg.idle_text }}</div>
+            <div class="text-muted small mt-1">You are signed out after {{ cfg.idle_text }} without activity.</div>
+        </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }}" role="alert">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    {% if role|lower == 'admin' %}
+    <div class="panel">
+        <h3 class="mb-2">Administrator</h3>
+        <p class="text-muted mb-3">Review repair appointments, change shop settings, and watch security activity.</p>
+        <a class="btn btn-primary" href="{{ url_for('main.admin_appointments') }}">Open appointments</a>
+        <a class="btn btn-outline-light ms-2" href="{{ url_for('main.admin_settings') }}">Settings</a>
+    </div>
+    {% else %}
+
+    <section class="panel" id="appointments">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-1">
+            <h3 class="mb-0">Repair appointments</h3>
+            {% if appt_available and appt_open %}
+            <button class="btn btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#bookForm"
+                    aria-expanded="{{ 'true' if appt_errors or not appointments else 'false' }}" aria-controls="bookForm">
+                Book an appointment
+            </button>
+            {% endif %}
+        </div>
+        <p class="sub mb-3">Tell us about the device and the problem and pick a day. An administrator reviews every
+            request and may suggest another day if the shop is busy.</p>
+
+        {% if not appt_available %}
+            <div class="alert alert-warning mb-0">Appointments are temporarily unavailable. Please try again soon.</div>
+        {% else %}
+
+        {% if not appt_open %}
+            <div class="alert alert-warning">New appointment requests are paused right now. Your existing appointments are shown below.</div>
+        {% endif %}
+
+        {% if appt_errors %}
+        <div class="alert alert-danger" role="alert">
+            <strong>Your appointment was not sent.</strong>
+            <ul class="mb-0 mt-1">{% for label, message in appt_errors.items() %}<li>{{ message }}</li>{% endfor %}</ul>
+        </div>
+        {% endif %}
+
+        {% if appt_open %}
+        <div class="collapse {{ 'show' if appt_errors or not appointments }}" id="bookForm">
+            <form method="POST" action="{{ url_for('main.appointment_create') }}" class="appt-form" id="apptForm">
+                <input type="hidden" name="csrf_token" value="{{ logout_csrf }}">
+
+                <h4 class="appt-step"><span>1</span> Which device?</h4>
+                {% set choice = f.get('device_choice') or ('existing' if devices and not f else 'new') %}
+                {% if devices %}
+                <div class="appt-choice">
+                    <label><input type="radio" name="device_choice" value="existing" {{ 'checked' if choice == 'existing' }}> One of my saved devices</label>
+                    <label><input type="radio" name="device_choice" value="new" {{ 'checked' if choice == 'new' }}> A new device</label>
+                </div>
+                <div id="deviceExisting" class="mb-3">
+                    <label class="form-label" for="device_id">Saved device</label>
+                    <select class="form-select" id="device_id" name="device_id">
+                        {% for d in devices %}
+                        <option value="{{ d.id }}" {{ 'selected' if f.get('device_id')|string == d.id|string }}>{{ d.label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% else %}
+                <input type="hidden" name="device_choice" value="new">
+                {% endif %}
+
+                <div id="deviceNew" class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label" for="device_type">Device type</label>
+                        <select class="form-select" id="device_type" name="device_type">
+                            <option value="Laptop" {{ 'selected' if f.get('device_type') == 'Laptop' }}>Laptop</option>
+                            <option value="Desktop" {{ 'selected' if f.get('device_type') == 'Desktop' }}>Desktop</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="device_brand">Brand / model</label>
+                        <input class="form-control" id="device_brand" name="device_brand" maxlength="50"
+                               placeholder="e.g. Acer Aspire 5" value="{{ f.get('device_brand', '') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="purchase_date">Purchase date <span class="text-muted">(optional)</span></label>
+                        <input type="date" class="form-control" id="purchase_date" name="purchase_date"
+                               max="{{ today }}" value="{{ f.get('purchase_date', '') }}">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="serial_number">Serial number <span class="text-muted">(optional, stored encrypted)</span></label>
+                        <input class="form-control" id="serial_number" name="serial_number" maxlength="100"
+                               autocomplete="off" value="{{ f.get('serial_number', '') }}">
+                    </div>
+                </div>
+
+                <h4 class="appt-step"><span>2</span> What is wrong?</h4>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-5">
+                        <label class="form-label" for="issue_category">Problem type</label>
+                        <select class="form-select" id="issue_category" name="issue_category" required>
+                            <option value="" disabled {{ 'selected' if not f.get('issue_category') }}>Choose&hellip;</option>
+                            {% for c in issue_categories %}
+                            <option value="{{ c }}" {{ 'selected' if f.get('issue_category') == c }}>{{ c }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="issue_description">Describe the problem</label>
+                        <textarea class="form-control" id="issue_description" name="issue_description" rows="3"
+                                  minlength="10" maxlength="1000" required
+                                  placeholder="What happens, when it started, anything you already tried.">{{ f.get('issue_description', '') }}</textarea>
+                    </div>
+                </div>
+
+                <h4 class="appt-step"><span>3</span> When can you come in?</h4>
+                <div class="row g-3 mb-2">
+                    <div class="col-md-5">
+                        <label class="form-label" for="appt_date">Preferred date</label>
+                        <input type="date" class="form-control" id="appt_date" name="appt_date" required
+                               min="{{ min_date }}" max="{{ max_date }}" value="{{ f.get('appt_date', '') }}"
+                               data-closed="{{ closed_js_days|join(',') }}"
+                               data-blocked="{{ blocked_dates|join(',') }}"
+                               data-busy="{{ busy_dates|join(',') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="appt_time">Preferred time</label>
+                        <select class="form-select" id="appt_time" name="appt_time" required>
+                            {% for value, label in slots %}
+                            <option value="{{ value }}" {{ 'selected' if f.get('appt_time') == value }}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <p class="small text-muted mb-1">
+                    Open {{ open_hours_text }}{% if closed_names %}; closed on {{ closed_names|join(', ') }}s{% endif %}.
+                    The shop confirms every request.
+                </p>
+                <p class="small mb-3" id="dateHint" aria-live="polite" style="min-height:1.2em"></p>
+
+                <button class="btn btn-primary" type="submit">Send appointment request</button>
+                <span class="small text-muted ms-2">You can have {{ max_open }} open appointments at a time.</span>
+            </form>
+        </div>
+        {% endif %}
+
+        <div class="appt-list mt-4">
+        {% for a in appointments %}
+            <article class="appt-card {{ 'appt-attention' if a.awaiting_reply }}">
+                <header>
+                    <div>
+                        <span class="appt-id">#{{ a.id }}</span>
+                        <strong>{{ a.device }}</strong>
+                        <span class="text-muted">&middot; {{ a.category }}</span>
+                    </div>
+                    <span class="appt-badge appt-{{ a.status_class }}">{{ a.status }}</span>
+                </header>
+
+                {% if a.awaiting_reply %}
+                <div class="appt-callout">
+                    <strong>The shop suggests a new time: {{ a.scheduled_text }}</strong>
+                    <div class="small">You asked for {{ a.requested_text }}.</div>
+                    {% if a.admin_note %}<div class="small mt-1">&ldquo;{{ a.admin_note }}&rdquo;</div>{% endif %}
+                </div>
+                {% else %}
+                <div class="appt-when">{{ a.scheduled_text }}</div>
+                {% if a.status == 'Pending' and a.moved %}
+                    <div class="small text-muted">First requested: {{ a.requested_text }}. Waiting for the shop to confirm your new choice.</div>
+                {% elif a.status == 'Pending' %}
+                    <div class="small text-muted">Waiting for the shop to review your request.</div>
+                {% endif %}
+                {% if a.admin_note and a.status != 'Pending' %}<div class="small mt-1">Shop note: &ldquo;{{ a.admin_note }}&rdquo;</div>{% endif %}
+                {% endif %}
+                <div class="small text-muted mt-1">{{ a.description }}</div>
+
+                {% if a.awaiting_reply %}
+                <div class="appt-actions">
+                    <form method="POST" action="{{ url_for('main.appointment_respond', appointment_id=a.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ logout_csrf }}">
+                        <input type="hidden" name="action" value="accept">
+                        <button class="btn btn-primary btn-sm" type="submit">Approve new time</button>
+                    </form>
+                    <button class="btn btn-outline-light btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#counter{{ a.id }}">Choose another date</button>
+                    <form method="POST" action="{{ url_for('main.appointment_respond', appointment_id=a.id) }}" data-confirm="Cancel this appointment?">
+                        <input type="hidden" name="csrf_token" value="{{ logout_csrf }}">
+                        <input type="hidden" name="action" value="cancel">
+                        <button class="btn btn-outline-danger btn-sm" type="submit">Cancel</button>
+                    </form>
+                </div>
+                <div class="collapse mt-3" id="counter{{ a.id }}">
+                    <form method="POST" action="{{ url_for('main.appointment_respond', appointment_id=a.id) }}" class="row g-2 align-items-end">
+                        <input type="hidden" name="csrf_token" value="{{ logout_csrf }}">
+                        <input type="hidden" name="action" value="counter">
+                        <div class="col-sm-4">
+                            <label class="form-label small" for="cd{{ a.id }}">Date</label>
+                            <input type="date" class="form-control form-control-sm" id="cd{{ a.id }}" name="appt_date" required
+                                   min="{{ min_date }}" max="{{ max_date }}" data-closed="{{ closed_js_days|join(',') }}"
+                                   data-blocked="{{ blocked_dates|join(',') }}" data-busy="{{ busy_dates|join(',') }}">
+                        </div>
+                        <div class="col-sm-3">
+                            <label class="form-label small" for="ct{{ a.id }}">Time</label>
+                            <select class="form-select form-select-sm" id="ct{{ a.id }}" name="appt_time">
+                                {% for value, label in slots %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-sm-5">
+                            <input class="form-control form-control-sm" name="note" maxlength="500" placeholder="Message to the shop (optional)">
+                        </div>
+                        <div class="col-12"><button class="btn btn-primary btn-sm" type="submit">Send my preferred date</button></div>
+                    </form>
+                </div>
+                {% elif a.can_cancel %}
+                <div class="appt-actions">
+                    <form method="POST" action="{{ url_for('main.appointment_respond', appointment_id=a.id) }}" data-confirm="Cancel this appointment?">
+                        <input type="hidden" name="csrf_token" value="{{ logout_csrf }}">
+                        <input type="hidden" name="action" value="cancel">
+                        <button class="btn btn-outline-danger btn-sm" type="submit">Cancel appointment</button>
+                    </form>
+                </div>
+                {% endif %}
+            </article>
+        {% else %}
+            {% if appt_available %}<p class="text-muted mb-0">You have no appointments yet.</p>{% endif %}
+        {% endfor %}
+        </div>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    <div id="sessionWarning" class="alert alert-warning mt-4" hidden role="alert">
+        <strong>Session warning:</strong> you will be signed out automatically after {{ cfg.idle_text }} of
+        inactivity. Move your mouse or press a key to stay signed in.
+    </div>
+
+    <input type="hidden" id="activityCsrf" value="{{ logout_csrf }}">
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const warning = document.getElementById("sessionWarning");
+    const csrfToken = document.getElementById("activityCsrf").value;
+    let warningTimer;
+    let lastActivityPing = 0;
+
+    function resetWarningTimer() {
+        clearTimeout(warningTimer);
+        warning.hidden = true;
+        warningTimer = setTimeout(function () { warning.hidden = false; }, {{ cfg.idle_warn_ms }});
+    }
+
+    async function notifyServerOfActivity() {
+        const now = Date.now();
+        if (now - lastActivityPing < 60000) { return; }   // at most one ping per minute
+        lastActivityPing = now;
+        if (window.rhIdleRestart) { window.rhIdleRestart(); }   // ring follows the real server ping
+        if (window.rhSessionRestart) { window.rhSessionRestart(); }   // live sign-out timer follows it too
+        const formData = new URLSearchParams();
+        formData.append("csrf_token", csrfToken);
+        try {
+            const response = await fetch("{{ url_for('main.session_activity') }}", {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: formData,
+                credentials: "same-origin"
+            });
+            if (response.redirected) { window.location.href = response.url; }
+        } catch (error) {
+            console.error("Session activity update failed.");
+        }
+    }
+
+    function handleActivity() { resetWarningTimer(); notifyServerOfActivity(); }
+
+    ["mousemove", "keydown", "click", "scroll", "touchstart"].forEach(function (name) {
+        document.addEventListener(name, handleActivity, { passive: true });
+    });
+    resetWarningTimer();
+
+    /* ---- appointment form helpers ---- */
+    (function () {
+        // Saved device vs new device
+        const radios = document.querySelectorAll('input[name="device_choice"][type="radio"]');
+        const existing = document.getElementById("deviceExisting");
+        const fresh = document.getElementById("deviceNew");
+        function syncDevice() {
+            if (!fresh) { return; }
+            const checked = document.querySelector('input[name="device_choice"][type="radio"]:checked');
+            const useExisting = checked && checked.value === "existing";
+            if (existing) { existing.hidden = !useExisting; }
+            fresh.hidden = useExisting;
+        }
+        radios.forEach(function (r) { r.addEventListener("change", syncDevice); });
+        syncDevice();
+
+        // Closed days / holidays / busy days: friendly hint before sending
+        const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+        function check(input) {
+            const hint = input.id === "appt_date" ? document.getElementById("dateHint") : null;
+            const value = input.value;
+            let message = "", blocking = false;
+            if (value) {
+                const day = new Date(value + "T00:00:00");
+                const closed = (input.dataset.closed || "").split(",").filter(Boolean).map(Number);
+                if (closed.indexOf(day.getDay()) !== -1) { message = "The shop is closed on " + names[day.getDay()] + "s."; blocking = true; }
+                else if ((input.dataset.blocked || "").split(",").indexOf(value) !== -1) { message = "The shop is closed on that date."; blocking = true; }
+                else if ((input.dataset.busy || "").split(",").indexOf(value) !== -1) { message = "That day looks busy. You can still send it, and the shop may suggest another day."; }
+            }
+            input.setCustomValidity(blocking ? message : "");
+            if (hint) { hint.textContent = message; hint.className = "small " + (blocking ? "text-danger" : "text-warning"); }
+        }
+        document.querySelectorAll('input[type="date"][data-closed]').forEach(function (input) {
+            input.addEventListener("input", function () { check(input); });
+            check(input);
+        });
+        document.querySelectorAll("form[data-confirm]").forEach(function (form) {
+            form.addEventListener("submit", function (e) { if (!confirm(form.dataset.confirm)) { e.preventDefault(); } });
+        });
+    })();
+</script>
+{% endblock %}

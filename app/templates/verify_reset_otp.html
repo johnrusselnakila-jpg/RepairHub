@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}Verify Reset Code | RepairHub{% endblock %}
+{% block stage %}recover{% endblock %}
+{% block flow %}recover{% endblock %}
+{% block step %}3{% endblock %}
+
+{% block content %}
+<div class="container py-5" style="max-width:520px;">
+    <div class="panel">
+        <h2 class="mb-1">Verify reset code</h2>
+        <p class="sub">Enter the six-digit code sent to your registered email. It expires in five minutes.</p>
+
+        {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+
+        <form method="POST" action="{{ url_for('main.verify_reset_otp') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="mb-3">
+                <label class="form-label" for="otp">Verification code</label>
+                <input class="form-control otp-input" id="otp" name="otp" inputmode="numeric"
+                       pattern="[0-9]{6}" maxlength="6" placeholder="000000"
+                       autocomplete="one-time-code" required>
+            </div>
+            <button class="btn btn-primary w-100">Verify code</button>
+        </form>
+
+        <form method="POST" action="{{ url_for('main.resend_reset_otp') }}" class="mt-3">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="btn btn-outline-secondary w-100" {% if resend_wait_seconds|default(0)>0 %}disabled{% endif %}>Resend code</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+
+{% block title %}Login | RepairHub{% endblock %}
+{% block stage %}signin{% endblock %}
+{% block flow %}signin{% endblock %}
+{% block step %}1{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <div class="hero-copy-login">
+        <h1>Welcome<br>back<span>.</span></h1>
+        <p class="lead-copy">
+            Sign in to send repair requests and follow their progress. We protect every
+            account with an email verification code.
+        </p>
+        <ul class="trust-list">
+            {% if remember_days > 0 %}<li>Check the box below to skip the email code on this device for {{ remember_days }} days</li>{% endif %}
+            <li>{{ cfg.lock_step }} failed sign-ins trigger a temporary lockout</li>
+            <li>Idle sessions end automatically after {{ cfg.idle_text }}</li>
+        </ul>
+    </div>
+
+    <div>
+        <div class="panel" style="max-width:460px;margin-left:auto;margin-right:auto;">
+            <h2 class="mb-1">Sign in</h2>
+            <p class="sub">Use your RepairHub username and password.</p>
+
+            {% if remembered %}
+                <div class="welcome-chip">Welcome back, {{ remembered }}</div>
+            {% endif %}
+
+            {% if error %}
+                <div class="alert alert-danger" id="login-error" role="alert" aria-live="polite">{{ error }}</div>
+            {% endif %}
+
+            {% if attempts_left is not none and attempts_left > 0 and not (lockout_seconds|default(0) > 0) %}
+                <div class="alert alert-warning" role="status" aria-live="polite">
+                    <strong>{{ attempts_left }} attempt{{ '' if attempts_left == 1 else 's' }} left</strong>
+                    before this account is temporarily locked.
+                </div>
+            {% endif %}
+
+            {% if success %}
+                <div class="alert alert-success" role="alert" aria-live="polite">{{ success }}</div>
+            {% endif %}
+
+            {% if lockout_seconds|default(0) > 0 %}
+                <div class="alert alert-warning" id="lockout-box" role="status" aria-live="polite">
+                    <strong>Temporary account lockout</strong><br>
+                    You can try again in <strong><span id="lockout-countdown">{{ lockout_seconds }}</span> seconds</strong>.
+                </div>
+            {% endif %}
+
+            <form method="POST" action="{{ url_for('main.login') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                <div class="mb-3">
+                    <label for="username" class="form-label">Username</label>
+                    <input type="text" class="form-control" id="username" name="username"
+                           maxlength="{{ cfg.user_max }}" autocomplete="username" value="{{ username or '' }}" required>
+                </div>
+
+                <div class="mb-3">
+                    <label for="password" class="form-label">Password</label>
+                    <div class="password-wrapper">
+                        <input type="password" class="form-control" id="password" name="password"
+                               autocomplete="current-password" required>
+                        <button type="button" onclick="togglePassword()" id="toggleButton"
+                                aria-label="Show or hide password">Show</button>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label d-block" for="captcha">CAPTCHA code *</label>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <img src="{{ captcha_url }}" id="captcha-image" alt="CAPTCHA image"
+                             width="190" height="65" class="border rounded" style="background:#fff">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="refresh-captcha">Refresh</button>
+                    </div>
+                    <input type="text" class="form-control" id="captcha" name="captcha"
+                           minlength="6" maxlength="6" autocomplete="off" autocapitalize="characters"
+                           spellcheck="false" required>
+                    <div class="form-text">Enter the six characters shown in the image.</div>
+                </div>
+
+                {% if remember_days > 0 %}
+                <div class="remember-box mb-3">
+                    <div class="form-check mb-0">
+                        <input class="form-check-input" type="checkbox" value="1" id="remember" name="remember">
+                        <label class="form-check-label" for="remember">Remember me for {{ remember_days }} days</label>
+                    </div>
+                    <small>Skips the email code on this device until it expires. Do not use on a shared computer.</small>
+                </div>
+                {% endif %}
+
+                {% if show_forgot %}
+                    <div class="d-flex justify-content-end mb-3">
+                        <a href="{{ url_for('main.forgot_password') }}" class="text-decoration-none small fw-bold">Forgot Password?</a>
+                    </div>
+                {% endif %}
+
+                <button type="submit" id="login-submit" class="btn btn-primary w-100"
+                        {% if lockout_seconds|default(0) > 0 %}disabled{% endif %}>Login</button>
+            </form>
+
+            <hr class="my-4">
+            <p class="text-center mb-0">
+                Don't have an account?
+                <a href="{{ url_for('main.register') }}" class="fw-bold text-decoration-none">Register here</a>
+            </p>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function togglePassword() {
+        const password = document.getElementById("password");
+        const button = document.getElementById("toggleButton");
+        if (password.type === "password") {
+            password.type = "text";
+            button.textContent = "Hide";
+        } else {
+            password.type = "password";
+            button.textContent = "Show";
+        }
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        const countdown = document.getElementById("lockout-countdown");
+        const loginButton = document.getElementById("login-submit");
+        if (countdown && loginButton) {
+            let seconds = Number(countdown.textContent) || 0;
+            const timer = window.setInterval(function () {
+                seconds = Math.max(0, seconds - 1);
+                countdown.textContent = String(seconds);
+                if (seconds <= 0) {
+                    window.clearInterval(timer);
+                    loginButton.disabled = false;
+                    // Lockout is over: remove the lockout messages without a refresh.
+                    const lockoutBox = document.getElementById("lockout-box");
+                    const loginError = document.getElementById("login-error");
+                    if (lockoutBox) lockoutBox.remove();
+                    if (loginError) loginError.remove();
+                }
+            }, 1000);
+        }
+
+        const captchaImage = document.getElementById("captcha-image");
+        const refreshButton = document.getElementById("refresh-captcha");
+        const captchaInput = document.getElementById("captcha");
+        if (captchaImage && refreshButton && captchaInput) {
+            refreshButton.addEventListener("click", function () {
+                captchaImage.src = "{{ captcha_url }}" + "?refresh=" + Date.now();
+                captchaInput.value = "";
+                captchaInput.focus();
+            });
+        }
+    });
+</script>
+{% endblock %}

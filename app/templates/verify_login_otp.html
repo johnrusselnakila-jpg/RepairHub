@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+
+{% block title %}Verify Login | RepairHub{% endblock %}
+{% block stage %}verify{% endblock %}
+{% block flow %}signin{% endblock %}
+{% block step %}2{% endblock %}
+
+{% block content %}
+<div class="container py-5" style="max-width:520px;">
+    <div class="panel">
+        <h2 class="text-center mb-2">Check your email</h2>
+        <p class="text-center text-muted">
+            A six-digit login verification code has been sent to your registered email address.
+        </p>
+
+        {% if error %}
+            <div class="alert alert-danger" role="alert">{{ error }}</div>
+        {% endif %}
+
+        <form method="POST" action="{{ url_for('main.verify_login_otp') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="mb-3">
+                <label for="otp" class="form-label">Verification code</label>
+                <input type="text" class="form-control otp-input" id="otp" name="otp"
+                       placeholder="000000" maxlength="6" pattern="[0-9]{6}"
+                       inputmode="numeric" autocomplete="one-time-code" required>
+            </div>
+            <button type="submit" class="btn btn-primary w-100">Verify and login</button>
+        </form>
+
+        <hr class="my-4">
+        <p class="text-center mb-2">Didn't receive your code?</p>
+
+        <form method="POST" action="{{ url_for('main.resend_login_otp') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit" id="resendButton" class="btn btn-outline-secondary w-100" disabled>
+                Resend code (<span id="countdown">60</span>s)
+            </button>
+        </form>
+
+        <p class="text-center text-muted mt-3 mb-0 small">
+            Your verification code expires after {{ cfg.otp_text }}.
+        </p>
+    </div>
+</div>
+
+<input type="hidden" id="resendWaitSeconds" value="{{ resend_wait_seconds|default(60)|int }}">
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let remainingSeconds = Number(document.getElementById("resendWaitSeconds").value);
+    const resendButton = document.getElementById("resendButton");
+
+    function updateCountdown() {
+        if (remainingSeconds > 0) {
+            resendButton.disabled = true;
+            resendButton.innerHTML = 'Resend code (<span id="countdown">' + remainingSeconds + '</span>s)';
+            remainingSeconds--;
+            setTimeout(updateCountdown, 1000);
+        } else {
+            resendButton.disabled = false;
+            resendButton.textContent = "Resend verification code";
+        }
+    }
+    updateCountdown();
+</script>
+{% endblock %}
