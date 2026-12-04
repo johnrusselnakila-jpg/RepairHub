@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{% block title %}Settings | RepairHub Admin{% endblock %}
+{% block stage %}admin{% endblock %}
+
+{% block content %}
+<div class="container py-5" style="max-width:1000px;">
+    <h1 class="mb-1">System settings</h1>
+    <p class="text-muted mb-4">Change the rules of the system here. Changes apply within a few seconds, no restart needed.
+        A value left at its default is not stored.</p>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }}" role="alert">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    {% if errors %}
+    <div class="alert alert-danger" role="alert">
+        <strong>Nothing was saved.</strong>
+        <ul class="mb-0 mt-1">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+
+    <form method="POST" action="{{ url_for('main.admin_settings') }}" id="settingsForm">
+        <input type="hidden" name="csrf_token" value="{{ logout_csrf_token }}">
+
+        {% for g in groups %}
+        <section class="panel mb-4" id="g-{{ g.id }}">
+            <h3 class="mb-1">{{ g.title }}</h3>
+            <p class="sub mb-3">{{ g.description }}</p>
+            <div class="row g-3">
+            {% for f in g.fields %}
+                <div class="{{ 'col-12' if f.type in ('weekdays', 'dates') else 'col-md-6' }}">
+                    {% if f.type == 'weekdays' %}
+                        <div class="form-label">{{ f.label }}</div>
+                        <div class="weekday-row">
+                            {% for code in ['mon','tue','wed','thu','fri','sat','sun'] %}
+                            <label class="weekday-chip">
+                                <input type="checkbox" name="{{ f.key }}" value="{{ code }}" {{ 'checked' if code in f.value }}>
+                                <span>{{ code|capitalize }}</span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    {% elif f.type == 'dates' %}
+                        <label class="form-label" for="s_{{ f.key }}">{{ f.label }}</label>
+                        <textarea class="form-control" rows="3" id="s_{{ f.key }}" name="{{ f.key }}" placeholder="2026-12-25">{{ f.value|join('\n') }}</textarea>
+                    {% elif f.type == 'bool' %}
+                        <label class="form-label" for="s_{{ f.key }}">{{ f.label }}</label>
+                        <select class="form-select" id="s_{{ f.key }}" name="{{ f.key }}">
+                            <option value="1" {{ 'selected' if f.value }}>Yes</option>
+                            <option value="0" {{ 'selected' if not f.value }}>No</option>
+                        </select>
+                    {% elif f.type == 'time' %}
+                        <label class="form-label" for="s_{{ f.key }}">{{ f.label }}</label>
+                        <input type="time" class="form-control" id="s_{{ f.key }}" name="{{ f.key }}" value="{{ f.value }}" required>
+                    {% else %}
+                        <label class="form-label" for="s_{{ f.key }}">{{ f.label }}</label>
+                        <div class="input-group">
+                            <input type="number" class="form-control" id="s_{{ f.key }}" name="{{ f.key }}"
+                                   value="{{ f.value }}" min="{{ f.min }}" max="{{ f.max }}" step="1" required>
+                            {% if f.unit %}<span class="input-group-text">{{ f.unit }}</span>{% endif %}
+                        </div>
+                    {% endif %}
+                    <div class="form-text">
+                        {% if f.help %}{{ f.help }} {% endif %}Default: {{ f.default_text }}.
+                    </div>
+                </div>
+            {% endfor %}
+            </div>
+        </section>
+        {% endfor %}
+
+        <div class="settings-bar">
+            <button class="btn btn-primary" type="submit">Save settings</button>
+            <button class="btn btn-outline-danger" type="submit" form="resetForm"
+                    onclick="return confirm('Restore ALL settings to their defaults?');">Restore defaults</button>
+        </div>
+    </form>
+
+    <form method="POST" action="{{ url_for('main.admin_settings_reset') }}" id="resetForm">
+        <input type="hidden" name="csrf_token" value="{{ logout_csrf_token }}">
+    </form>
+</div>
+{% endblock %}

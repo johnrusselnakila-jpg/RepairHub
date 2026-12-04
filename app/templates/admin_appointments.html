@@ -1,0 +1,191 @@
+{% extends "base.html" %}
+
+{% block title %}Appointments | RepairHub Admin{% endblock %}
+{% block stage %}admin{% endblock %}
+
+{% block content %}
+<div class="container py-5" style="max-width:1100px;">
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+        <div>
+            <h1 class="mb-1">Appointments</h1>
+            <p class="text-muted mb-0">Review repair requests, accept them, or move them when the shop is busy.</p>
+        </div>
+        <a class="btn btn-outline-light btn-sm" href="{{ url_for('main.admin_settings') }}">Opening hours and capacity</a>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }}" role="alert">{{ message }}</div>
+        {% endfor %}
+    {% endwith %}
+
+    {% if not appt_open %}
+    <div class="alert alert-warning">Booking is currently paused (Settings &rsaquo; Appointments). Customers cannot send new requests.</div>
+    {% endif %}
+
+    <section class="panel mb-4" aria-label="Next 14 days">
+        <h3 class="mb-1">Next 14 days</h3>
+        <p class="sub mb-3">Accepted appointments per day{% if capacity %} (capacity {{ capacity }}){% endif %}.</p>
+        <div class="load-strip">
+            {% for d in strip %}
+            <div class="load-day load-{{ d.state }}" title="{{ d.label }} {{ d.month }} {{ d.day }}: {{ d.count }} accepted{{ ' (closed)' if d.state == 'closed' }}{{ ' (busy)' if d.state == 'busy' }}">
+                <span class="load-dow">{{ d.label }}</span>
+                <span class="load-num">{{ d.day }}</span>
+                <span class="load-count">{% if d.state == 'closed' %}closed{% else %}{{ d.count }}{% if capacity %}/{{ capacity }}{% endif %}{% endif %}</span>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="load-legend small text-muted mt-2">
+            <span><i class="load-dot load-open"></i>open</span>
+            <span><i class="load-dot load-filling"></i>filling up</span>
+            <span><i class="load-dot load-busy"></i>busy</span>
+            <span><i class="load-dot load-closed"></i>closed</span>
+        </div>
+    </section>
+
+    <ul class="appt-tabs" role="tablist">
+        {% for key, label, count in views %}
+        <li><a href="{{ url_for('main.admin_appointments', view=key) }}" class="{{ 'active' if key == view }}">{{ label }}<span>{{ count }}</span></a></li>
+        {% endfor %}
+    </ul>
+
+    <div class="appt-list">
+    {% for a in cards %}
+        <article class="appt-card {{ 'appt-attention' if a.status == 'Pending' }}">
+            <header>
+                <div>
+                    <span class="appt-id">#{{ a.id }}</span>
+                    <strong>{{ a.customer }}</strong>
+                    <span class="text-muted">&middot; {{ a.device }}</span>
+                </div>
+                <span class="appt-badge appt-{{ a.status_class }}">{{ a.status }}</span>
+            </header>
+
+            <div class="appt-when">{{ a.scheduled_text }}</div>
+            {% if a.status == 'Reschedule Proposed' %}
+                <div class="small text-muted">Customer originally asked for {{ a.requested_text }}. Waiting for their reply.</div>
+            {% elif a.customer_moved %}
+                <div class="small text-warning">The customer chose another time (first asked for {{ a.requested_text }}).</div>
+            {% endif %}
+
+            {% if a.can_accept or a.status in ('Accepted', 'Reschedule Proposed') %}
+            <div class="small mt-1 {{ 'text-warning' if a.day_busy else 'text-muted' }}">
+                {% if a.day_busy %}This day is busy: {{ a.day_count }}{% if a.capacity %} of {{ a.capacity }}{% endif %} accepted already.
+                {% else %}{{ a.day_count }} accepted on this day{% if a.capacity %} (capacity {{ a.capacity }}){% endif %}.{% endif %}
+            </div>
+            {% endif %}
+
+            <div class="appt-detail mt-2">
+                <div><strong>{{ a.category }}.</strong> {{ a.description }}</div>
+                <div class="small text-muted mt-1">
+                    Sent {{ a.sent_text }} &middot; {{ a.email }} &middot; {{ a.phone }} (prefers {{ a.prefers|lower }})
+                    {% if a.purchase_date %}&middot; bought {{ a.purchase_date }}{% endif %}
+                    {% if a.serial %}&middot; serial {{ a.serial }}{% endif %}
+                </div>
+                {% if a.customer_note %}<div class="small mt-1">Customer note: &ldquo;{{ a.customer_note }}&rdquo;</div>{% endif %}
+                {% if a.admin_note %}<div class="small mt-1">Your note: &ldquo;{{ a.admin_note }}&rdquo;</div>{% endif %}
+            </div>
+
+            {% if a.can_accept or a.can_reschedule or a.can_decline or a.can_complete %}
+            <div class="appt-actions">
+                {% if a.can_accept %}
+                <form method="POST" action="{{ url_for('main.admin_appointment_decide', appointment_id=a.id) }}" class="appt-inline">
+                    <input type="hidden" name="csrf_token" value="{{ logout_csrf_token }}">
+                    <input type="hidden" name="action" value="accept">
+                    <input type="hidden" name="view" value="{{ view }}">
+                    {% if a.day_busy %}
+                    <label class="small"><input type="checkbox" name="force" value="1"> Accept anyway</label>
+                    {% endif %}
+                    <button class="btn btn-primary btn-sm" type="submit">Accept</button>
+                </form>
+                {% endif %}
+                {% if a.can_complete %}
+                <form method="POST" action="{{ url_for('main.admin_appointment_decide', appointment_id=a.id) }}" class="appt-inline">
+                    <input type="hidden" name="csrf_token" value="{{ logout_csrf_token }}">
+                    <input type="hidden" name="action" value="complete">
+                    <input type="hidden" name="view" value="{{ view }}">
+                    <button class="btn btn-primary btn-sm" type="submit">Mark completed</button>
+                </form>
+                {% endif %}
+                {% if a.can_reschedule %}
+                <button class="btn btn-outline-light btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#rs{{ a.id }}">Propose another date</button>
+                {% endif %}
+                {% if a.can_decline %}
+                <button class="btn btn-outline-danger btn-sm" type="button" data-bs-toggle="collapse" data-bs-target="#dc{{ a.id }}">Decline</button>
+                {% endif %}
+            </div>
+
+            {% if a.can_reschedule %}
+            <div class="collapse mt-3" id="rs{{ a.id }}">
+                <form method="POST" action="{{ url_for('main.admin_appointment_decide', appointment_id=a.id) }}" class="appt-panel row g-2 align-items-end">
+                    <input type="hidden" name="csrf_token" value="{{ logout_csrf_token }}">
+                    <input type="hidden" name="action" value="reschedule">
+                    <input type="hidden" name="view" value="{{ view }}">
+                    <div class="col-sm-4">
+                        <label class="form-label small" for="rd{{ a.id }}">New date <span class="text-muted">(next free day suggested)</span></label>
+                        <input type="date" class="form-control form-control-sm" id="rd{{ a.id }}" name="appt_date" required
+                               min="{{ today }}" value="{{ a.suggest_date }}"
+                               data-closed="{{ closed_js_days|join(',') }}" data-blocked="{{ blocked_dates|join(',') }}">
+                    </div>
+                    <div class="col-sm-3">
+                        <label class="form-label small" for="rt{{ a.id }}">Time</label>
+                        <select class="form-select form-select-sm" id="rt{{ a.id }}" name="appt_time">
+                            {% for value, label in slots %}<option value="{{ value }}" {{ 'selected' if value == a.scheduled_time }}>{{ label }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-sm-5">
+                        <label class="form-label small" for="rn{{ a.id }}">Reason for the customer</label>
+                        <input class="form-control form-control-sm" id="rn{{ a.id }}" name="note" maxlength="500" required
+                               placeholder="e.g. The shop is fully booked that day">
+                    </div>
+                    <div class="col-12">
+                        <button class="btn btn-primary btn-sm" type="submit">Send proposal to customer</button>
+                        <span class="small text-muted ms-2">It becomes final only after the customer approves.</span>
+                    </div>
+                </form>
+            </div>
+            {% endif %}
+            {% if a.can_decline %}
+            <div class="collapse mt-3" id="dc{{ a.id }}">
+                <form method="POST" action="{{ url_for('main.admin_appointment_decide', appointment_id=a.id) }}" class="appt-panel row g-2 align-items-end">
+                    <input type="hidden" name="csrf_token" value="{{ logout_csrf_token }}">
+                    <input type="hidden" name="action" value="decline">
+                    <input type="hidden" name="view" value="{{ view }}">
+                    <div class="col-sm-9">
+                        <label class="form-label small" for="dn{{ a.id }}">Reason for the customer</label>
+                        <input class="form-control form-control-sm" id="dn{{ a.id }}" name="note" maxlength="500" required>
+                    </div>
+                    <div class="col-sm-3"><button class="btn btn-outline-danger btn-sm w-100" type="submit">Decline request</button></div>
+                </form>
+            </div>
+            {% endif %}
+            {% endif %}
+        </article>
+    {% else %}
+        <div class="panel"><p class="text-muted mb-0">Nothing here right now.</p></div>
+    {% endfor %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    document.querySelectorAll('input[type="date"][data-closed]').forEach(function (input) {
+        function check() {
+            let message = "";
+            if (input.value) {
+                const day = new Date(input.value + "T00:00:00");
+                const closed = (input.dataset.closed || "").split(",").filter(Boolean).map(Number);
+                if (closed.indexOf(day.getDay()) !== -1) { message = "The shop is closed on " + names[day.getDay()] + "s."; }
+                else if ((input.dataset.blocked || "").split(",").indexOf(input.value) !== -1) { message = "The shop is closed on that date."; }
+            }
+            input.setCustomValidity(message);
+        }
+        input.addEventListener("input", check);
+        check();
+    });
+})();
+</script>
+{% endblock %}
