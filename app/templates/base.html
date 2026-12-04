@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#100e0b">
+
+    <title>{% block title %}RepairHub{% endblock %}</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/aura.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block head %}{% endblock %}
+</head>
+
+{#
+    Every page tells the layout where it sits in the system flow:
+      stage -> aura colour palette (see aura.css)
+      flow  -> signup | signin | recover   (draws the progress rail)
+      step  -> 1-based step inside that flow (flow length + 1 = finished)
+#}
+<body data-stage="{% block stage %}home{% endblock %}"
+      data-flow="{% block flow %}{% endblock %}"
+      data-step="{% block step %}{% endblock %}">
+
+<script>
+    /* Start on the palette of the page we came from, flow.js then fades to the new one. */
+    (function () {
+        try {
+            var b = document.body, now = b.getAttribute("data-stage"),
+                before = sessionStorage.getItem("rh.stage");
+            if (before && before !== now) {
+                b.setAttribute("data-target", now);
+                b.setAttribute("data-stage", before);
+            }
+        } catch (e) {}
+    })();
+</script>
+
+<!-- Deep Ocean aura: the base colour (#100e0b) is on <body>; .aura-bg is transparent -->
+<div class="site">
+    <div class="aura-bg" aria-hidden="true">
+        <div class="aura-layer-1"></div>
+        <div class="aura-layer-2"></div>
+        <div class="aura-layer-3"></div>
+        <div class="aura-layer-4"></div>
+        <div class="aura-layer-5"></div>
+        <div class="aura-grid"></div>
+        <div class="aura-noise"></div>
+    </div>
+
+    <div class="site-content">
+        <div class="topbar">
+            <div class="inner">
+                <span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 20h20"/></svg>Computer &amp; device repairs, tracked from request to release.
+                </span>
+                {% if session.get('authenticated_user_id') %}
+                <span class="who">Signed in as <strong>{{ session.get('authenticated_username') }}</strong></span>
+                {% endif %}
+            </div>
+        </div>
+
+        <header class="site-header">
+            <div class="inner">
+                <a class="brand" href="{{ url_for('main.home') }}" aria-label="RepairHub home">
+                    <svg viewBox="0 0 48 48" aria-hidden="true">
+                        <defs>
+                            <linearGradient id="logoGrad" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0" stop-color="#0ea5e9"/>
+                                <stop offset="1" stop-color="#6366f1"/>
+                            </linearGradient>
+                        </defs>
+                        <circle cx="24" cy="24" r="22" fill="#0b1220"/>
+                        <circle class="logo-ring" cx="24" cy="24" r="22" fill="none" stroke="url(#logoGrad)" stroke-width="2.5" stroke-dasharray="46 92" stroke-linecap="round"/>
+                        <path d="M30.5 12.5a7.5 7.5 0 0 0-8.9 9.6L12.8 31a2.6 2.6 0 0 0 3.7 3.7l8.9-8.8a7.5 7.5 0 0 0 9.6-8.9l-4.4 4.4-3.9-.9-.9-3.9z" fill="#fff"/>
+                    </svg>
+                    <span>RepairHub<small>Repairs made simple</small></span>
+                </a>
+
+                <nav class="site-nav" aria-label="Main">
+                    <a href="{{ url_for('main.home') }}">Home</a>
+                    {% if session.get('authenticated_user_id') %}
+                        <a href="{{ url_for('main.dashboard') }}">Dashboard</a>
+                        {% if session.get('authenticated_role', '')|lower == 'admin' %}
+                            <a href="{{ url_for('main.admin_appointments') }}">Appointments</a>
+                            <a href="{{ url_for('main.admin_settings') }}">Settings</a>
+                            <a href="{{ url_for('main.admin_security_dashboard') }}">Security</a>
+                        {% endif %}
+                        <form method="POST" action="{{ url_for('main.logout') }}" class="m-0">
+                            <input type="hidden" name="csrf_token" value="{{ logout_csrf_token }}">
+                            <button type="submit" class="linklike">Log out</button>
+                        </form>
+                    {% else %}
+                        <a href="{{ url_for('main.login') }}">Login</a>
+                        <a href="{{ url_for('main.register') }}">Register</a>
+                    {% endif %}
+                </nav>
+            </div>
+        </header>
+
+        <!-- Progress rail: filled in by flow.js from data-flow / data-step -->
+        <div class="flow-rail" id="flowRail" hidden></div>
+
+        <main class="page-main {% block main_class %}{% endblock %}">
+            {% block content %}{% endblock %}
+        </main>
+
+        <footer class="site-footer">
+            &copy; RepairHub &middot; Computer Repair Request and Tracking System
+        </footer>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{{ url_for('static', filename='js/flow.js') }}"></script>
+
+{% if session.get('authenticated_user_id') %}
+<script>
+    /* Live idle sign-out. The server remains the authority: when the timer ends we
+       contact it, and it ends the session and redirects to the login page. */
+    (function () {
+        var limitMs = {{ cfg.idle_seconds }} * 1000 + 2000;   // small margin after the server's own limit
+        var started = Date.now();
+        var timer = 0;
+
+        function expire() {
+            var body = "csrf_token=" + encodeURIComponent("{{ logout_csrf_token }}");
+            fetch("{{ url_for('main.session_activity') }}", {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: body,
+                credentials: "same-origin"
+            }).then(function (response) {
+                if (response.redirected) { window.location.href = response.url; }
+                else { restart(); }          // session still alive (e.g. active in another tab)
+            }).catch(function () { restart(); });
+        }
+
+        function restart() {
+            started = Date.now();
+            clearTimeout(timer);
+            timer = setTimeout(expire, limitMs);
+        }
+
+        // Laptop sleep or a hidden tab can delay timers, so re-check on return.
+        document.addEventListener("visibilitychange", function () {
+            if (!document.hidden && Date.now() - started >= limitMs) { expire(); }
+        });
+
+        window.rhSessionRestart = restart;   // called whenever the page really contacts the server
+        restart();
+    })();
+</script>
+{% endif %}
+{% block scripts %}{% endblock %}
+
+</body>
+</html>
